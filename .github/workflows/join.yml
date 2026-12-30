@@ -1,0 +1,27 @@
+name: Join the pack
+on:
+  push:
+    paths: [".github/workflows/join.yml"]
+permissions:
+  contents: write
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FILE: season-7446ef875507.zip
+    steps:
+      - run: |
+          set -euo pipefail
+          id=$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name=="pack") | .id')
+          list() { gh api "repos/$GH_REPO/releases/$id/assets" --jq ".[] | select(.name==\"$1\") | .id"; }
+          for n in 0 1 2 3 4; do
+            gh api -H "Accept: application/octet-stream" "repos/$GH_REPO/releases/assets/$(list part-$n.bin)" >> "$FILE"
+          done
+          echo "7446ef8755077d856d38b87da6f747235bd8ef44  $FILE" | sha1sum -c
+          curl -sS --fail-with-body -o /dev/null -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/zip" --data-binary "@$FILE" "https://uploads.github.com/repos/$GH_REPO/releases/$id/assets?name=$FILE"
+          for n in 0 1 2 3 4; do
+            gh api -X DELETE "repos/$GH_REPO/releases/assets/$(list part-$n.bin)"
+          done
+          gh api "repos/$GH_REPO/releases/$id/assets" --jq '.[] | "\(.name) \(.size)"'
